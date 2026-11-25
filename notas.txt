@@ -1,17 +1,31 @@
 =====================================================================
-PROJETO DAA - PREVISÃO DE AGE_RANGE (EHIS PORTUGAL 2019) - Estimativa lol 
+PROJETO DAA - PREVISÃO DE AGE_RANGE (EHIS PORTUGAL 2019)
 Registo das implementações, descobertas e decisões
 =====================================================================
 
 ÍNDICE
+   0. Organização do repositório
    1. Dados e objetivo
    2. Análise exploratória (gráficos iniciais)
-   3. Baseline: o que inclui e porquê
-   4. Evolução dos resultados
-   5. Descoberta: estrutura do WGT
-   6. Discussão: o WGT é leakage?
-   7. Plano com dois modelos
-   8. Próximos passos
+   3. Features e modelos
+   4. Resultados (CV out-of-fold)
+   5. Próximos passos
+
+---------------------------------------------------------------------
+0. ORGANIZAÇÃO DO REPOSITÓRIO
+---------------------------------------------------------------------
+Um notebook por tipo de estudo; o código comum está em utils.py.
+  utils.py                       dados, features, CV, métricas (importado por todos)
+  01_exploracao.ipynb            EDA e informação mútua
+  02_preparacao.ipynb            features -> outputs/processed/ (correr primeiro)
+  02b_feature_engineering.ipynb  faltas, features novas, ablação -> versão "fe"
+  03_ensembles_arvores.ipynb     LightGBM, RandomForest, ExtraTrees
+  04_redes_neuronais.ipynb       MLP (scikit-learn)
+  05_clustering.ipynb            PCA, K-Means, GMM, clusters como features
+  06_anomalias_caracterizacao.ipynb  idade estimada vs declarada, perfil por grupo
+  07_submissao.ipynb             ensemble das probabilidades guardadas -> CSV Kaggle
+Cada modelo grava as probabilidades OOF/teste em outputs/probas/, que o 06 e
+o 07 leem. Ordem: 02 -> 02b -> (03, 04, 05 em qualquer ordem) -> 06, 07.
 
 ---------------------------------------------------------------------
 1. DADOS E OBJETIVO
@@ -28,8 +42,7 @@ Registo das implementações, descobertas e decisões
   um modelo para cada metade ("por metades").
 - O enunciado pede também: (a) identificar anomalias epidemiológicas (casos
   em que a idade estimada pelo modelo se afasta muito da declarada) e (b)
-  caracterizar cada grupo etário ao nível socioeconómico e de saúde. A lista
-  de variáveis do enunciado NÃO inclui o WGT.
+  caracterizar cada grupo etário ao nível socioeconómico e de saúde.
 
 ---------------------------------------------------------------------
 2. ANÁLISE EXPLORATÓRIA (GRÁFICOS INICIAIS)
@@ -68,24 +81,14 @@ Registo das implementações, descobertas e decisões
    - CD1I e CD1P sobem de forma moderada (~40-55%). CD1K é mais frequente
      nas classes mais jovens (~30% na classe 0).
 
-2.6 Peso amostral por classe (6_wgt.png)
-   - A mediana de log10(WGT) desce de ~2.8 (classes jovens) para ~2.3
-     (classes velhas). O WGT tem tendência com a idade. Foi o primeiro
-     indício do que viria a explicar o salto de desempenho.
-
-2.7 Informação mútua global (7_informacao_mutua.png)
+2.6 Informação mútua global (6_informacao_mutua.png)
    - Topo (0.69-0.74): HA1A-G, PC1A-E, IN15. Dizem quase só "classe <9 ou
      >=9". O MAINSTAT tem 0.60.
    - A seguir, ~0.30-0.33: HH_ACT, JOBSTAT_COD, LOCNACE_COD, JOBISCO_COD,
      IN60, FT_PT, AW1; depois MARSTALEGAL (0.29), HHTYPE, HATLEVEL.
    - COUNTRY e PROXY têm MI 0.
 
-2.8 Quotas por classe: amostra vs ponderada (8_quotas_ponderadas.png)
-   - Com os pesos, as classes 0-7 pesam mais que na amostra (a população
-     jovem está sub-representada na amostra) e as 9-15 pesam menos. É uma
-     segunda prova de que WGT e idade estão ligados.
-
-2.9 Informação mútua condicional (9_mi_condicional.png)
+2.7 Informação mútua condicional (7_mi_condicional.png)
    - Dentro das classes 0-8 (n=4877): MAINSTAT 0.256, MARSTALEGAL 0.208,
      IN24 0.194, PARTNERS 0.169, PA7_NAC 0.154, JOBSTAT_COD 0.154,
      HATLEVEL 0.152.
@@ -96,139 +99,83 @@ Registo das implementações, descobertas e decisões
      Distinguir 40 de 45 anos, ou 70 de 75, é difícil só com o questionário.
 
 ---------------------------------------------------------------------
-3. BASELINE: O QUE INCLUI E PORQUÊ
+3. FEATURES E MODELOS
 ---------------------------------------------------------------------
-Limpeza e features
+Limpeza e features (utils.construir_features, notebook 02)
 - "Sem resposta" e "Não aplicável" -> NaN; mapeamento de Sim/Não, escalas
   ordinais (dicionário ESCALAS), numéricas e categóricas.
 - Features criadas: IMC, nº de doenças, ADL (PC1A-E), IADL (HA1A-G), índice
   de fragilidade, flags aplica_55mais e trabalha.
-- PROXY incluído como feature (inicialmente era descartado).
+- PROXY incluído como feature.
+- Matriz numérica padronizada (utils.matriz_numerica) para MLP, clustering e
+  RF/ExtraTrees: mediana + indicador de NaN, one-hot das 12 categorias mais
+  frequentes, padronização.
 
-Modelo e validação
-- LightGBM com class_weight="balanced". Parâmetros regularizados:
-  num_leaves 15, min_child_samples 40, colsample_bytree 0.4, reg_lambda 5,
-  cat_smooth 50, min_data_per_group 100, cat_l2 10, 400 árvores, lr 0.04.
-- CV: 5 folds (StratifiedGroupKFold por HHID), previsões out-of-fold.
+Modelos e validação
+- CV: 5 folds StratifiedGroupKFold por HHID, previsões out-of-fold.
 - Duas formas de classificar: um classificador único (16 classes) e um
-  classificador por metade (<55 / 55+), esta última com melhor Macro F1.
-- Opção de média de várias seeds.
+  classificador por metade (<55 / 55+).
+- Árvores (03): LightGBM regularizado (num_leaves 15, min_child_samples 40,
+  colsample_bytree 0.4, reg_lambda 5, cat_smooth 50, 400 árvores, lr 0.04,
+  class_weight="balanced"), RandomForest e ExtraTrees (balanced_subsample).
+- Redes neuronais (04): MLPClassifier sobre a matriz numérica, sobreamostragem
+  das classes pequenas dentro de cada fold, média de 3 seeds.
+- Clustering (05): PCA (80% da variância) + K-Means / GMM; clusters
+  comparados com AGE_RANGE; distâncias aos centroides como features extra.
 
-Features de desenho amostral (a partir do WGT)
-- logwgt: log do peso.
-- wgt_rel: log WGT menos a média da célula NUTS2_AG|SEX|DEG_URB.
-- wgt_rank_cel: percentil do peso dentro da célula.
-- wgt_dup: quantas pessoas partilham exatamente o mesmo WGT.
-- Calculadas sobre treino+teste, sem usar o alvo.
+Faltas e feature engineering (02b)
+- Quase toda a falta é ESTRUTURAL ("Não aplicável": filtros do questionário,
+  109 colunas); a falta real ("Sem resposta") é pequena. A versão base tratava
+  as duas como NaN e imputava a mediana. Na versão fe: sentinela -1 nas
+  árvores; na matriz numérica, estrutural = 0 + flag, real = mediana por
+  metade (<55 / 55+) + flag.
+- 84 colunas categóricas nunca tinham sido convertidas. Foram mapeadas as
+  ordinais (PHQ-8 MH1A-H, dor PN1/PN2, álcool, rastreios, apoio social...),
+  criados phq8 e dor, e novos grupos: blocos (contagens de N/A, Sem resposta e
+  Sim por bloco do questionário), coorte (etapa de vida, escolaridade e
+  altura relativas) e saude_sistemas (doenças e limitações agregadas).
+- Cada grupo é testado em ablação (LightGBM rápido, mesmos folds) e só entra
+  se melhorar: resultados em outputs/ablacao_features.csv.
+- Preparação por modelo: X (LightGBM, categorias + NaN), T (RF/ET, códigos
+  inteiros sem one-hot) e M (MLP/clustering, padronizada).
 
-Codificação por WGT (vizinhos de peso)
-- Para cada pessoa, distribuição de classes das OUTRAS pessoas do treino com
-  exatamente o mesmo WGT: viz_n, viz_media, viz_min, viz_max, viz_std.
-- Sem vazamento do alvo: nas linhas de validação/teste só se usam labels do
-  treino do fold, e nas linhas de treino usam-se folds internos (a própria
-  linha nunca entra no seu cálculo).
-- Teste de sanidade: com labels sem relação com o WGT, o macro F1 fica
-  perto do acaso (~0.09 com 16 classes), ou seja, o código não infla a
-  métrica.
-
-Alternativas testadas e descartadas
-- Regressão com cortes otimizados para Macro F1: era a melhor sem WGT
-  (0.4770), mas os cortes eram ajustados nas próprias previsões OOF
-  (otimista) e perdeu para a classificação assim que o WGT entrou.
+Alternativas testadas e descartadas (versão anterior do baseline)
+- Regressão com cortes otimizados para Macro F1: cortes ajustados nas próprias
+  previsões OOF (otimista) e sem ganho claro sobre a classificação.
 - Classe esperada (média ponderada das probabilidades): pior que o argmax.
 - Multiplicadores por classe sobre as probabilidades, otimizados para Macro
   F1 e avaliados de forma honesta (ajustados numa metade das OOF e
   avaliados na outra): sem ganho, empate ou ligeiramente pior.
 
 ---------------------------------------------------------------------
-4. EVOLUÇÃO DOS RESULTADOS (macro F1, CV out-of-fold)
+4. RESULTADOS (macro F1, CV out-of-fold)
 ---------------------------------------------------------------------
-Configuração do baseline                          Melhor variante   Macro F1
-Sem WGT, parâmetros iniciais                      reg. por metades  0.4770
-   -> score no Kaggle (primeira submissão)                          0.45
-+ WGT como feature                                cls. por metades  0.5861
-+ features de desenho amostral, PROXY e           cls. por metades  0.6356
-  parâmetros regularizados
-+ codificação por WGT (vizinhos de peso)          cls. por metades  0.8086
+Modelo                    Macro F1   Exatidão   Exat. +-1 classe
+Ensemble guloso (07)       0.4749     0.4805     0.857   (otimista: pesos escolhidos nas OOF)
+Média top 3 (07)           0.4735     0.4811     0.857
+LightGBM único (03)        0.4723     0.4774     0.856
+LightGBM por metades (03)  0.4689     0.4752     0.856
+RandomForest metades (03)  0.4242     0.4423     0.827
+MLP único (04)             0.4203     0.4291     0.824
+ExtraTrees metades (03)    0.4161     0.4242     0.809
+MLP por metades (04)       0.4103     0.4196     0.823
 
-F1 por classe:
-- Sem WGT (reg. por metades): classes do meio 3-7 em 0.34-0.40 e 12-14 em
-  0.35-0.43.
-- Com features de desenho amostral: classes 9-15 em ~0.75-0.80; 1 e 3-7
-  em 0.40-0.47.
-- Com vizinhos de WGT: 0.85 (classe 0), 0.66 (1), 0.79 (2), 0.66-0.70
-  (3-5), 0.75-0.78 (6-7), 0.85 (8), 0.87-0.91 (9-15).
-
-Importância das features com vizinhos de WGT (ganho): viz_media 23.2%,
-viz_min 15.7%, viz_max 11.7%, MAINSTAT 5.4%, iadl_soma 2.3%. Mais de metade
-do ganho vem dos vizinhos de WGT. Cobertura: 73.5% das linhas do teste têm
-o mesmo WGT de alguma pessoa do treino. A distribuição das previsões no
-teste bate certo com a do treino.
-Esperado no Kaggle: ~0.79-0.82.
+- Os erros são sobretudo entre classes vizinhas (exatidão +-1 classe ~0.86).
+- K-Means (k=6) vs AGE_RANGE: ARI 0.135, NMI 0.322; vs flag 55+: NMI 0.544.
+  Os clusters separam sobretudo <55 de 55+ e o nível de saúde.
+- Clusters como features no LightGBM: sem ganho (0.468 vs 0.471, modelo rápido).
+- Anomalias (06, limiar 3 classes de desvio): 68 casos (32 com perfil mais
+  velho, 36 com perfil mais novo que o declarado).
 
 ---------------------------------------------------------------------
-5. DESCOBERTA: ESTRUTURA DO WGT
+5. PRÓXIMOS PASSOS
 ---------------------------------------------------------------------
-Resultados no conjunto treino+teste (14617 linhas):
-- 5372 valores únicos de WGT.
-- Tamanho dos grupos (nº de pessoas com o mesmo WGT -> nº de valores):
-    1 pessoa: 3423   2: 762   3: 363   4: 201   5: 140   6: 104
-    7: 62   8: 46   9: 34   10: 21   11: 22   12: 17   13: 20
-    14: 13   15: 11   ...
-- 1553 grupos com mais de 1 pessoa no treino.
-- Amplitude de classes dentro de cada grupo (max - min):
-    média 0.052, mediana 0, percentil 75 = 0, máximo 10.
-  Quase todos os grupos têm uma só classe de idade. Quem tem o mesmo WGT
-  tem (quase sempre) a mesma classe.
-- Figura: wgt_estrutura.png (tamanho dos grupos e amplitude de classes por
-  grupo).
-Explicação provável: o peso é calculado por célula de calibração (idade x
-sexo x região), logo a idade entra na sua construção.
-
----------------------------------------------------------------------
-6. DISCUSSÃO: O WGT É LEAKAGE?
----------------------------------------------------------------------
-- Não é um erro de validação nem overfitting no sentido clássico: o CV está
-  bem montado e o WGT existe também no teste, vindo do mesmo inquérito.
-  O ganho deve transferir-se para o Kaggle.
-- É leakage em sentido lato / "atalho": o WGT é calculado pelo instituto de
-  estatística para a amostra reproduzir a população por idade, sexo e
-  região. A idade entra na sua construção, logo é um derivado do alvo. A
-  codificação por vizinhos de WGT faz quase uma consulta direta ao rótulo.
-- Consequências:
-    * o score com WGT mede o atalho, não o que o modelo aprendeu sobre
-      saúde e perfil;
-    * um modelo assim não generaliza a pessoas de outro inquérito;
-    * a parte de anomalias epidemiológicas (idade estimada vs declarada)
-      fica contaminada pelo WGT;
-    * o WGT não consta da lista de variáveis do enunciado.
-- Decisão pendente: confirmar com o professor / regras do Kaggle se o WGT
-  pode ser usado.
-
----------------------------------------------------------------------
-7. PLANO COM DOIS MODELOS
----------------------------------------------------------------------
-A- Modelo "legítimo": baseline sem WGT (e, por isso, sem vizinhos de WGT).
-   Usar para a caracterização dos grupos e para a análise de anomalias
-   (classe esperada e desvio das previsões OOF). Expectativa: CV ~0.48-0.50.
-B- Modelo "competição": baseline com WGT e vizinhos, só para a submissão do
-   Kaggle, com a limitação descrita no relatório.
-No relatório, apresentar o score de A como qualidade do modelo e o de B
-como resultado da competição, explicando a origem do atalho.
-
----------------------------------------------------------------------
-8. PRÓXIMOS PASSOS
----------------------------------------------------------------------
- 1. Confirmar a regra do WGT (professor / Kaggle).
- 2. Correr o baseline sem WGT e guardar a tabela de resultados.
- 3. Mapear categóricas ordinais (alimentação, exercício, apoio social,
-    álcool) e acrescentá-las a ESCALAS, a partir da lista de valores das
-    categóricas.
- 4. Cruzamentos de coorte: HATLEVEL x MAINSTAT x MARSTALEGAL x
+ 1. Afinar hiperparâmetros do LightGBM (mesmos folds) e média de seeds.
+ 2. Mapear categóricas ordinais (alimentação, exercício, apoio social,
+    álcool) e acrescentá-las a ESCALAS (utils.py).
+ 3. Cruzamentos de coorte: HATLEVEL x MAINSTAT x MARSTALEGAL x
     HHNBPERS_0_13_COD, e "ainda trabalha" nos 55+.
- 5. Classificação ordinal (15 binários P(y>k)) e média de seeds.
- 6. Seleção de features por metade com a informação mútua condicional.
- 7. Reportar o macro F1 separado por linhas com e sem vizinho de WGT
-    (parte "honesta" vs "de atalho").
- 8. Análise de anomalias: pessoas com |desvio| grande entre classe esperada
-    e classe real, e caracterização de cada grupo etário.
+ 4. Classificação ordinal (15 binários P(y>k)).
+ 5. Seleção de features por metade com a informação mútua condicional.
+ 6. Redes neuronais com PyTorch (embeddings, dropout, perda ordinal).
+ 7. Interpretabilidade (SHAP) e leitura de casos de anomalia para o relatório.
