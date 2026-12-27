@@ -1,8 +1,8 @@
 ,colunas,macro_f1,desvio_folds,ganho_vs_base,folds_melhores
-base (sem sentinela),242,0.4663,0.0064,0.0,0
-base + sentinela,242,0.4602,0.005,-0.0061,1
-+ ordinais,297,0.4653,0.0046,-0.001,3
-+ blocos,273,0.4629,0.0077,-0.0034,1
-+ coorte,261,0.4588,0.0064,-0.0075,1
-+ saude_sistemas,250,0.4567,0.0076,-0.0096,0
-tudo (versão fe),355,0.4611,0.005,-0.0052,1
+base (sem sentinela),243,0.4615,0.0084,0.0,0
+base + sentinela,243,0.4647,0.0096,0.0033,3
++ ordinais,298,0.4673,0.0061,0.0058,4
++ blocos,274,0.4627,0.0103,0.0012,3
++ coorte,262,0.4696,0.005,0.0081,4
++ saude_sistemas,251,0.474,0.0128,0.0125,5
+tudo (versão fe),356,0.468,0.0079,0.0066,4

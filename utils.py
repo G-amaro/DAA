@@ -29,6 +29,17 @@ IDENT = ["PID", "HHID", "AGE_RANGE"]
 ADMIN = ["COUNTRY", "REFYEAR", "REFMONTH"]
 PROIBIDAS = ["WGT"]  # coluna proibida pelo enunciado
 
+# Lista explícita de colunas a excluir no modo "perfil" (evita fugas dos filtros 55+ e 65+)
+EXCLUIR_PERFIL = {
+    "n_na_total", "n_sr_total",
+    "PC1A", "PC1B", "PC1C", "PC1D", "PC1E",
+    "HA1A", "HA1B", "HA1C", "HA1D", "HA1E", "HA1F", "HA1G",
+    "HH_ACT", "HH_INACT", "prop_inativos_agregado",
+    "mulher_50_54", "trabalha_55mais",
+    "escol_rel_metade", "rend_rel_metade",
+    "adl_soma", "iadl_soma", "fragilidade",
+}
+
 ESCALAS = [
     {"Nenhuma dificuldade": 0, "Alguma dificuldade": 1, "Muita dificuldade": 2, "Não consegue de todo": 3},
     {"Nunca": 0, "Menos de uma vez por semana": 1, "1 a 3 vezes por semana": 2,
@@ -98,6 +109,11 @@ def _tem(s, texto):
     return s.str.contains(texto, case=False, na=False)
 
 
+def _tem_sr(s):
+    """Identifica falta real: 'Sem resposta' ou 'NR'."""
+    return _tem(s, "sem resposta") | (s.fillna("").str.strip().str.upper() == "NR")
+
+
 def aplicavel(s):
     return ~_tem(s, "não aplic")
 
@@ -106,7 +122,7 @@ def extrair_ap_pc1a(df):
     """Extrai flag booleana 55+ (aplicabilidade de PC1A) e indicação de PC1A observado."""
     ap = aplicavel(df["PC1A"]).values if "PC1A" in df.columns else np.zeros(len(df), dtype=bool)
     pc1a_obs = (
-        ~_tem(df["PC1A"], "sem resposta") & ~_tem(df["PC1A"], "não aplic")
+        ~_tem_sr(df["PC1A"]) & ~_tem(df["PC1A"], "não aplic")
     ).values if "PC1A" in df.columns else np.zeros(len(df), dtype=bool)
     return ap, pc1a_obs
 
@@ -136,9 +152,12 @@ def _parse_pa1_meses(pa1, refyear, refmonth):
 
 
 def _ordinal(s, ordem):
+    """Para no primeiro prefixo que corresponde (evita que 'Não houve necessidade' seja reescrito por 'Não')."""
+    s_clean = s.fillna("")
     out = pd.Series(np.nan, index=s.index)
     for i, stem in enumerate(ordem):
-        out[s.fillna("").str.startswith(stem)] = float(i)
+        mask = out.isna() & s_clean.str.startswith(stem)
+        out[mask] = float(i)
     return out
 
 
@@ -149,16 +168,16 @@ def _prefixo(c):
 
 def masks_faltas(df):
     na = df.apply(lambda s: _tem(s, "não aplic"))
-    sr = df.apply(lambda s: _tem(s, "sem resposta"))
+    sr = df.apply(_tem_sr)
     return na, sr
 
 
 # ========================================================================================
-# Pipeline orientado a objetos (fit estritamente no treino -> zero data leakage)
+# Pipeline orientado a objetos (fit ajustado no treino antes da validação cruzada)
 # ========================================================================================
 
 class PreparadorDados:
-    """Constrói features base + grupos (opcional) + sentinela (opcional) sem data leakage."""
+    """Constrói features base + grupos (opcional) + sentinela (opcional)."""
 
     def __init__(self, com_grupos=True, com_sentinela=True, valor_sentinela=-1.0, min_cols_bloco=4):
         self.com_grupos = com_grupos
@@ -194,7 +213,7 @@ class PreparadorDados:
             self.cat_categories_ = {}
             for c in raw.columns:
                 s = raw[c]
-                sr, na = _tem(s, "sem resposta"), _tem(s, "não aplic")
+                sr, na = _tem_sr(s), _tem(s, "não aplic")
                 real = s.mask(sr | na)
                 vals = set(real.dropna().unique())
                 if not vals:
@@ -221,7 +240,7 @@ class PreparadorDados:
                 cols[c] = np.nan
                 continue
             s = raw[c]
-            sr, na = _tem(s, "sem resposta"), _tem(s, "não aplic")
+            sr, na = _tem_sr(s), _tem(s, "não aplic")
             real = s.mask(sr | na)
             if tipo == "hhmm":
                 cols[c] = _hhmm_para_min(real)
@@ -271,6 +290,14 @@ class PreparadorDados:
             iadl / 21,
         ], axis=1)
         X["fragilidade"] = deficits.mean(axis=1)
+
+        deficits_comuns = pd.concat([
+            (5 - gnum("HS1")) / 4,
+            gnum("HS2"),
+            gnum("HS3") / 2,
+            (n_doencas / 8).clip(upper=1),
+        ], axis=1)
+        X["fragilidade_comum"] = deficits_comuns.mean(axis=1)
         return X
 
     def _grupo_ordinais(self, df, X):
@@ -439,7 +466,7 @@ class PreparadorDados:
 
 
 class TransformadorNumerico:
-    """Matriz 100% numérica padronizada sem data leakage (fit estritamente no treino)."""
+    """Matriz 100% numérica padronizada."""
 
     def __init__(self, modo="completo", max_cat=12, min_na=0.02):
         self.modo = modo          # "completo" | "perfil"
@@ -463,7 +490,12 @@ class TransformadorNumerico:
         partes = []
 
         for c in X.columns:
-            if self.modo == "perfil" and (c.startswith("na_") or c.startswith("aplica_") or c in ("n_na_total", "n_sr_total")):
+            if self.modo == "perfil" and (
+                c.startswith("na_")
+                or c.startswith("aplica_")
+                or c in EXCLUIR_PERFIL
+                or any(c.startswith(p) for p in ("PC1", "HA1"))
+            ):
                 continue
             s = X[c]
             if str(s.dtype) == "category":
@@ -471,6 +503,11 @@ class TransformadorNumerico:
                     self.top_cats_[c] = list(s.value_counts().head(self.max_cat).index)
                 top = self.top_cats_[c]
                 s_clean = s.astype(object).where(s.isin(top), "outros").fillna("sem_resposta")
+                if self.modo == "perfil":
+                    s_clean = s_clean.where(
+                        ~s_clean.astype(str).str.contains("não aplic", case=False, na=False),
+                        "sem_resposta",
+                    )
                 d = pd.get_dummies(s_clean, prefix=c, dtype=float)
                 if fit:
                     self.dummy_cols_[c] = list(d.columns)
@@ -489,8 +526,11 @@ class TransformadorNumerico:
                 self.med_global_[c] = med_g
                 self.med_metade_[c] = base.groupby(ap_s).median().to_dict()
             med_g = self.med_global_[c]
-            med_m = ap_s.map(self.med_metade_[c]).fillna(med_g)
-            v = base.fillna(med_m)
+            if self.modo == "perfil":
+                v = base.fillna(med_g)
+            else:
+                med_m = ap_s.map(self.med_metade_[c]).fillna(med_g)
+                v = base.fillna(med_m)
 
             if fit:
                 mu = float(v.mean())
