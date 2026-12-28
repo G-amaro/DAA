@@ -10,8 +10,8 @@ Projeto de Dados e Aprendizagem Automática, Universidade do Minho, 2026/2027. O
 | `datasets/` | Dados de treino e de teste, exemplo de submissão e dicionário de dados |
 | `data_prep/01_exploracao_graficos.ipynb` | Análise exploratória e informação mútua |
 | `data_prep/02_preparacao_features.ipynb` | Constrói as features e grava-as em `outputs/processed/` |
-| `Ensembles/01_baselines_e_ablacao.ipynb` | Ablação das features, Random Forest, Extra Trees e LightGBM |
-| `Ensembles/02_especialistas_e_ordinal.ipynb` | Modelos por metades (<55 e 55+) e LightGBM ordinal |
+| `Ensembles/01_baselines_e_ablacao.ipynb` | Ablação das features, Random Forest, Extra Trees, LightGBM e XGBoost |
+| `Ensembles/02_especialistas_e_ordinal.ipynb` | Modelos por metades (<55 e 55+), LightGBM ordinal e pesquisa aleatória de hiperparâmetros |
 | `Ensembles/03_modelos_classicos.ipynb` | Árvore de decisão, regressão logística e SVM linear |
 | `NeuralNetworks/01_redes_neuronais.ipynb` | MLP (scikit-learn) e rede residual ordinal (PyTorch) |
 | `Clustering/01_clustering_e_perfis.ipynb` | PCA, K-Means e GMM, primeira versão |
@@ -28,7 +28,7 @@ Projeto de Dados e Aprendizagem Automática, Universidade do Minho, 2026/2027. O
 pip install -r requirements.txt
 ```
 
-O XGBoost e o CatBoost são opcionais. Se estiverem instalados, os notebooks de `Ensembles/` treinam modelos adicionais e os resultados finais podem mudar.
+O CatBoost é opcional e não foi usado nos resultados abaixo. Se estiver instalado, os notebooks de `Ensembles/` treinam modelos adicionais e os resultados finais podem mudar.
 
 ## Ordem de execução
 
@@ -60,8 +60,9 @@ Validação cruzada com 5 folds, previsões fora do treino.
 
 | Modelo | Macro F1 | Exatidão | Exatidão ±1 classe |
 |---|---|---|---|
-| Ensemble final | 0.4983 | 0.5005 | 0.8824 |
+| Ensemble final | 0.4988 | 0.5044 | 0.8812 |
 | LightGBM ordinal | 0.4956 | 0.5008 | 0.8853 |
+| XGBoost por metades | 0.4745 | 0.4824 | 0.8548 |
 | LightGBM multiclasse | 0.4728 | 0.4814 | 0.8541 |
 | PyTorch residual ordinal | 0.4562 | 0.4551 | 0.8582 |
 | MLP | 0.4436 | 0.4528 | 0.8481 |

@@ -17,8 +17,8 @@ Registo das implementações, descobertas e decisões
 O código comum está em utils.py e cada pasta trata de uma parte do estudo.
   data_prep/01        exploração e informação mútua
   data_prep/02        features -> outputs/processed/ (correr primeiro)
-  Ensembles/01        ablação, RandomForest, ExtraTrees e LightGBM
-  Ensembles/02        modelos por metades e LightGBM ordinal
+  Ensembles/01        ablação, RandomForest, ExtraTrees, LightGBM e XGBoost
+  Ensembles/02        modelos por metades, LightGBM ordinal e pesquisa aleatória
   Ensembles/03        árvore de decisão, regressão logística e SVM linear
   NeuralNetworks/01   MLP (scikit-learn) e rede residual ordinal (PyTorch)
   Clustering/01       primeira versão do clustering
@@ -133,7 +133,10 @@ Modelos e validação
   min_child_samples 30, class_weight="balanced".
 - LightGBM ordinal (Frank e Hall): 15 modelos binários P(y>k), 320 árvores,
   lr 0.04, num_leaves 23, min_child_samples 30, sem pesos por classe.
+- Pesquisa aleatória no ordinal: 8 combinações sorteadas de 2304 possíveis,
+  comparadas com a atual nos mesmos folds (outputs/pesquisa_ordinal.csv).
 - Por metades: um modelo para <55 e outro para 55+.
+- XGBoost: multiclasse, global e por metades.
 - RandomForest e ExtraTrees: 500 árvores, min_samples_leaf 3,
   class_weight="balanced_subsample".
 - MLP: camadas (256, 128, 64), alpha 0.5, média de 3 seeds. A validação interna
@@ -150,11 +153,13 @@ Alternativas testadas numa versão anterior e descartadas
 4. RESULTADOS (CV out-of-fold)
 ---------------------------------------------------------------------
 Modelo                        Macro F1   Exatidão   Exat. +-1 classe
-Ensemble final (Dirichlet)     0.4983     0.5005     0.8824
+Ensemble final (Dirichlet)     0.4988     0.5044     0.8812
 LightGBM ordinal               0.4956     0.5008     0.8853
 LightGBM ordinal por metades   0.4906     0.4957     0.8836
-LightGBM ordinal + clusters    0.4864     0.4927     0.8841
+LightGBM ordinal + clusters    0.4860     0.4912     0.8815
+XGBoost por metades            0.4745     0.4824     0.8548
 LightGBM multiclasse fe        0.4728     0.4814     0.8541
+XGBoost                        0.4726     0.4788     0.8562
 LightGBM por metades           0.4697     0.4801     0.8560
 LightGBM DART                  0.4672     0.4758     0.8514
 LightGBM base                  0.4620     0.4693     0.8542
@@ -175,9 +180,13 @@ SVM linear calibrado           0.4074     0.4187     0.7964  (*)
   logística (0.4180 -> 0.4460).
 - Ablação: o grupo saude_sistemas dá o maior ganho sobre a base (+0.0125,
   melhor nos 5 folds). Todas as features juntas dão +0.0066.
-- Os multiplicadores por classe dão um ganho pequeno no ensemble
-  (0.4961 -> 0.4983).
-- Clusters como features não ajudam: o ordinal desce de 0.4956 para 0.4864.
+- Ensemble: ganha 0.0032 ao ordinal sozinho, menos do que o desvio entre folds
+  (0.012). Os multiplicadores por classe não ajudam (0.4987).
+- O XGBoost quase não muda o ensemble: 0.4983 sem ele, 0.4988 com ele.
+- Pesquisa aleatória: nenhuma das 8 combinações superou a atual (0.4956). As
+  cinco melhores ficam entre 0.4916 e 0.4956, por isso o modelo é pouco sensível
+  a estas escolhas. Não se pode concluir que a atual é a ótima.
+- Clusters como features não ajudam: o ordinal desce de 0.4956 para 0.4860.
 - K-Means (k=6): Silhouette 0.027, NMI de 0.294 com a idade e de 0.494 com a
   flag 55+. Os grupos refletem sobretudo o filtro dos 55.
 - Modelo de perfil: Macro F1 0.2675. 983 pessoas (9.0%) passam a fronteira dos
@@ -193,11 +202,7 @@ SVM linear calibrado           0.4074     0.4187     0.7964  (*)
 ---------------------------------------------------------------------
  1. Retirar da versão perfil o que ainda resta: n_sim_total, as contagens sim_*
     de blocos com perguntas filtradas e as variáveis sociais divorciado,
-    domestico e filhos_adultos_em_casa.
- 2. Clustering/03: adaptar a leitura de outputs/anomalias.csv, que já não tem a
-    coluna anomalia.
- 3. Correr o clustering com a versão perfil e manter um só notebook.
- 4. Ensembles/03: usar os folds comuns, guardar as probabilidades e mostrar os
+    domestico e filhos_adultos_em_casa. Se não for feito, assumir no relatório.
+ 2. Correr o clustering com a versão perfil e manter um só notebook.
+ 3. Ensembles/03: usar os folds comuns, guardar as probabilidades e mostrar os
     nomes das variáveis na árvore.
- 5. Gravar as figuras do SHAP em outputs/figuras.
- 6. Pesquisa de hiperparâmetros para o LightGBM ordinal.

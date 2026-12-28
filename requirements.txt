@@ -3,6 +3,7 @@ pandas
 scipy
 scikit-learn
 lightgbm
+xgboost
 torch
 shap
 matplotlib

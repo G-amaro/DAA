@@ -1,0 +1,6 @@
+﻿PID,classe_real,idade_esperada,SEX,MAINSTAT,HATLEVEL,MARSTALEGAL,HS1,HS2,HS3,MD1,PE6,n_doencas,imc
+3024,0,12.6,Homem,Outra situação de inatividade,Nenhum nível completado,Solteiro,Bom,Sim,Severamente limitado,Sim,0.0,2.0,23.1
+2171,4,12.0,Mulher,Desempregado,Secundário,Casado,Mau,Sim,Limitado mas não severamente,Sim,0.0,5.0,21.6
+3214,5,12.2,Mulher,Incapacitado permanente para o trabalho,Básico 1º e 2º ciclo,Viúvo,Mau,Sim,Limitado mas não severamente,Sim,0.0,5.0,24.2
+9762,12,3.8,Homem,"Reformado, com reforma antecipada ou cessou a atividade",Básico 1º e 2º ciclo,Casado,Muito bom,Não,Nada limitado,Não,0.0,0.0,26.1
+11548,13,3.9,Homem,"Reformado, com reforma antecipada ou cessou a atividade",Básico 3º ciclo,Casado,Bom,Não,Nada limitado,Sim,0.0,0.0,22.9
