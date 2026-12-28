@@ -14,18 +14,18 @@ Registo das implementações, descobertas e decisões
 ---------------------------------------------------------------------
 0. ORGANIZAÇÃO DO REPOSITÓRIO
 ---------------------------------------------------------------------
-Um notebook por tipo de estudo; o código comum está em utils.py.
-  utils.py                       dados, features, CV, métricas (importado por todos)
-  01_exploracao.ipynb            EDA e informação mútua
-  02_preparacao.ipynb            features -> outputs/processed/ (correr primeiro)
-  02b_feature_engineering.ipynb  faltas, features novas, ablação -> versão "fe"
-  03_ensembles_arvores.ipynb     LightGBM, RandomForest, ExtraTrees
-  04_redes_neuronais.ipynb       MLP (scikit-learn)
-  05_clustering.ipynb            PCA, K-Means, GMM, clusters como features
-  06_anomalias_caracterizacao.ipynb  idade estimada vs declarada, perfil por grupo
-  07_submissao.ipynb             ensemble das probabilidades guardadas -> CSV Kaggle
-Cada modelo grava as probabilidades OOF/teste em outputs/probas/, que o 06 e
-o 07 leem. Ordem: 02 -> 02b -> (03, 04, 05 em qualquer ordem) -> 06, 07.
+O código comum está em utils.py e cada pasta trata de uma parte do estudo.
+  data_prep/01        exploração e informação mútua
+  data_prep/02        features -> outputs/processed/ (correr primeiro)
+  Ensembles/01        ablação, RandomForest, ExtraTrees e LightGBM
+  Ensembles/02        modelos por metades e LightGBM ordinal
+  Ensembles/03        árvore de decisão, regressão logística e SVM linear
+  NeuralNetworks/01   MLP (scikit-learn) e rede residual ordinal (PyTorch)
+  Clustering/01       primeira versão do clustering
+  Clustering/02       anomalias, SHAP e caracterização dos 16 grupos
+  Clustering/03       clusters globais, por coorte e como features
+  Submissao           ensemble das probabilidades guardadas -> CSV Kaggle
+A ordem de execução está no README.md.
 
 ---------------------------------------------------------------------
 1. DADOS E OBJETIVO
@@ -101,81 +101,103 @@ o 07 leem. Ordem: 02 -> 02b -> (03, 04, 05 em qualquer ordem) -> 06, 07.
 ---------------------------------------------------------------------
 3. FEATURES E MODELOS
 ---------------------------------------------------------------------
-Limpeza e features (utils.construir_features, notebook 02)
-- "Sem resposta" e "Não aplicável" -> NaN; mapeamento de Sim/Não, escalas
-  ordinais (dicionário ESCALAS), numéricas e categóricas.
-- Features criadas: IMC, nº de doenças, ADL (PC1A-E), IADL (HA1A-G), índice
-  de fragilidade, flags aplica_55mais e trabalha.
-- PROXY incluído como feature.
-- Matriz numérica padronizada (utils.matriz_numerica) para MLP, clustering e
-  RF/ExtraTrees: mediana + indicador de NaN, one-hot das 12 categorias mais
-  frequentes, padronização.
+Preparação (utils.PreparadorDados e utils.TransformadorNumerico)
+- O estado (categorias, medianas, médias) é aprendido só no treino e aplicado
+  ao teste. É ajustado em todo o treino antes da validação cruzada, sem usar
+  a idade.
+- "Não aplicável" é uma falta ESTRUTURAL (filtro do questionário, 109
+  colunas). "Sem resposta" e "NR" são faltas reais.
+- Árvores: na versão fe, a falta estrutural recebe a sentinela -1.
+- Matriz numérica: indicadores __est (estrutural) e __sr (sem resposta),
+  mediana para as faltas reais e padronização.
+- Features criadas: ordinais (55), blocos (31), coorte (19) e saude_sistemas
+  (8), além de IMC, nº de doenças, phq8, dor e fragilidade.
+- fragilidade_comum usa só os quatro componentes perguntados a todas as
+  idades. É a versão a usar para comparar grupos.
+- Versões: base (243 colunas), fe (356) e perfil (203, sem os principais
+  filtros).
+
+Filtros que revelam a idade
+- 55 anos: PC1A-E e HA1A-G só se aplicam a quem tem 55 ou mais.
+- 65 anos: HH_ACT e HH_INACT parecem contar só pessoas com menos de 65. Entre
+  quem vive sozinho, a soma é 0 em todas as pessoas com 65 ou mais e nunca é 0
+  entre os 18 e os 64.
+- Mulheres: NT2, IN23 e IN28 são "Não aplicável" para cerca de 97% das que têm
+  55 ou mais e para nenhuma mais nova.
+- Os modelos de competição usam estes filtros. O modelo de perfil retira-os
+  para que as anomalias reflitam a saúde e o estilo de vida.
 
 Modelos e validação
 - CV: 5 folds StratifiedGroupKFold por HHID, previsões out-of-fold.
-- Duas formas de classificar: um classificador único (16 classes) e um
-  classificador por metade (<55 / 55+).
-- Árvores (03): LightGBM regularizado (num_leaves 15, min_child_samples 40,
-  colsample_bytree 0.4, reg_lambda 5, cat_smooth 50, 400 árvores, lr 0.04,
-  class_weight="balanced"), RandomForest e ExtraTrees (balanced_subsample).
-- Redes neuronais (04): MLPClassifier sobre a matriz numérica, sobreamostragem
-  das classes pequenas dentro de cada fold, média de 3 seeds.
-- Clustering (05): PCA (80% da variância) + K-Means / GMM; clusters
-  comparados com AGE_RANGE; distâncias aos centroides como features extra.
+- LightGBM multiclasse: 450 árvores, lr 0.035, num_leaves 31,
+  min_child_samples 30, class_weight="balanced".
+- LightGBM ordinal (Frank e Hall): 15 modelos binários P(y>k), 320 árvores,
+  lr 0.04, num_leaves 23, min_child_samples 30, sem pesos por classe.
+- Por metades: um modelo para <55 e outro para 55+.
+- RandomForest e ExtraTrees: 500 árvores, min_samples_leaf 3,
+  class_weight="balanced_subsample".
+- MLP: camadas (256, 128, 64), alpha 0.5, média de 3 seeds. A validação interna
+  (10%) é separada antes da sobreamostragem e a paragem é feita pelo Macro F1.
+- PyTorch: rede residual com saída multiclasse (0.65) e ordinal (0.35), com
+  paragem antecipada pelo Macro F1.
+- Valores de entrada das redes limitados a +-5.
 
-Faltas e feature engineering (02b)
-- Quase toda a falta é ESTRUTURAL ("Não aplicável": filtros do questionário,
-  109 colunas); a falta real ("Sem resposta") é pequena. A versão base tratava
-  as duas como NaN e imputava a mediana. Na versão fe: sentinela -1 nas
-  árvores; na matriz numérica, estrutural = 0 + flag, real = mediana por
-  metade (<55 / 55+) + flag.
-- 84 colunas categóricas nunca tinham sido convertidas. Foram mapeadas as
-  ordinais (PHQ-8 MH1A-H, dor PN1/PN2, álcool, rastreios, apoio social...),
-  criados phq8 e dor, e novos grupos: blocos (contagens de N/A, Sem resposta e
-  Sim por bloco do questionário), coorte (etapa de vida, escolaridade e
-  altura relativas) e saude_sistemas (doenças e limitações agregadas).
-- Cada grupo é testado em ablação (LightGBM rápido, mesmos folds) e só entra
-  se melhorar: resultados em outputs/ablacao_features.csv.
-- Preparação por modelo: X (LightGBM, categorias + NaN), T (RF/ET, códigos
-  inteiros sem one-hot) e M (MLP/clustering, padronizada).
-
-Alternativas testadas e descartadas (versão anterior do baseline)
-- Regressão com cortes otimizados para Macro F1: cortes ajustados nas próprias
-  previsões OOF (otimista) e sem ganho claro sobre a classificação.
+Alternativas testadas numa versão anterior e descartadas
+- Regressão com cortes otimizados para Macro F1: sem ganho claro.
 - Classe esperada (média ponderada das probabilidades): pior que o argmax.
-- Multiplicadores por classe sobre as probabilidades, otimizados para Macro
-  F1 e avaliados de forma honesta (ajustados numa metade das OOF e
-  avaliados na outra): sem ganho, empate ou ligeiramente pior.
 
 ---------------------------------------------------------------------
-4. RESULTADOS (macro F1, CV out-of-fold)
+4. RESULTADOS (CV out-of-fold)
 ---------------------------------------------------------------------
-Modelo                    Macro F1   Exatidão   Exat. +-1 classe
-Ensemble guloso (07)       0.4749     0.4805     0.857   (otimista: pesos escolhidos nas OOF)
-Média top 3 (07)           0.4735     0.4811     0.857
-LightGBM único (03)        0.4723     0.4774     0.856
-LightGBM por metades (03)  0.4689     0.4752     0.856
-RandomForest metades (03)  0.4242     0.4423     0.827
-MLP único (04)             0.4203     0.4291     0.824
-ExtraTrees metades (03)    0.4161     0.4242     0.809
-MLP por metades (04)       0.4103     0.4196     0.823
+Modelo                        Macro F1   Exatidão   Exat. +-1 classe
+Ensemble final (Dirichlet)     0.4983     0.5005     0.8824
+LightGBM ordinal               0.4956     0.5008     0.8853
+LightGBM ordinal por metades   0.4906     0.4957     0.8836
+LightGBM ordinal + clusters    0.4864     0.4927     0.8841
+LightGBM multiclasse fe        0.4728     0.4814     0.8541
+LightGBM por metades           0.4697     0.4801     0.8560
+LightGBM DART                  0.4672     0.4758     0.8514
+LightGBM base                  0.4620     0.4693     0.8542
+PyTorch residual ordinal       0.4562     0.4551     0.8582
+RandomForest por metades       0.4463     0.4590     0.8361
+Regressão logística ordinal    0.4460     0.4468     0.8496  (*)
+RandomForest                   0.4442     0.4589     0.8352
+MLP                            0.4436     0.4528     0.8481
+MLP por metades                0.4416     0.4446     0.8453
+PyTorch por metades            0.4405     0.4451     0.8507
+ExtraTrees                     0.4308     0.4354     0.8053
+Regressão logística multin.    0.4180     0.4235     0.8153  (*)
+SVM linear calibrado           0.4074     0.4187     0.7964  (*)
+Árvore de decisão              0.3792     0.4053     0.7815  (*)
+(*) Ensembles/03 usa folds diferentes, por isso a comparação é aproximada.
 
-- Os erros são sobretudo entre classes vizinhas (exatidão +-1 classe ~0.86).
-- K-Means (k=6) vs AGE_RANGE: ARI 0.135, NMI 0.322; vs flag 55+: NMI 0.544.
-  Os clusters separam sobretudo <55 de 55+ e o nível de saúde.
-- Clusters como features no LightGBM: sem ganho (0.468 vs 0.471, modelo rápido).
-- Anomalias (06, limiar 3 classes de desvio): 68 casos (32 com perfil mais
-  velho, 36 com perfil mais novo que o declarado).
+- A abordagem ordinal melhora o LightGBM (0.4728 -> 0.4956) e a regressão
+  logística (0.4180 -> 0.4460).
+- Ablação: o grupo saude_sistemas dá o maior ganho sobre a base (+0.0125,
+  melhor nos 5 folds). Todas as features juntas dão +0.0066.
+- Os multiplicadores por classe dão um ganho pequeno no ensemble
+  (0.4961 -> 0.4983).
+- Clusters como features não ajudam: o ordinal desce de 0.4956 para 0.4864.
+- K-Means (k=6): Silhouette 0.027, NMI de 0.294 com a idade e de 0.494 com a
+  flag 55+. Os grupos refletem sobretudo o filtro dos 55.
+- Modelo de perfil: Macro F1 0.2675. 983 pessoas (9.0%) passam a fronteira dos
+  55 anos, o que não acontece no modelo ordinal de competição.
+- Anomalias: 5% em cada extremo de cada classe, com um desvio mínimo de 2
+  classes. São 820 casos (386 com perfil mais velho e 434 com perfil mais
+  novo), gravados em outputs/anomalias.csv. O número resulta dos cortes.
+- Caracterização dos 16 grupos: outputs/caracterizacao_grupos.csv e
+  17_caracterizacao_16_grupos.png, gerados no Clustering/02.
 
 ---------------------------------------------------------------------
 5. PRÓXIMOS PASSOS
 ---------------------------------------------------------------------
- 1. Afinar hiperparâmetros do LightGBM (mesmos folds) e média de seeds.
- 2. Mapear categóricas ordinais (alimentação, exercício, apoio social,
-    álcool) e acrescentá-las a ESCALAS (utils.py).
- 3. Cruzamentos de coorte: HATLEVEL x MAINSTAT x MARSTALEGAL x
-    HHNBPERS_0_13_COD, e "ainda trabalha" nos 55+.
- 4. Classificação ordinal (15 binários P(y>k)).
- 5. Seleção de features por metade com a informação mútua condicional.
- 6. Redes neuronais com PyTorch (embeddings, dropout, perda ordinal).
- 7. Interpretabilidade (SHAP) e leitura de casos de anomalia para o relatório.
+ 1. Retirar da versão perfil o que ainda resta: n_sim_total, as contagens sim_*
+    de blocos com perguntas filtradas e as variáveis sociais divorciado,
+    domestico e filhos_adultos_em_casa.
+ 2. Clustering/03: adaptar a leitura de outputs/anomalias.csv, que já não tem a
+    coluna anomalia.
+ 3. Correr o clustering com a versão perfil e manter um só notebook.
+ 4. Ensembles/03: usar os folds comuns, guardar as probabilidades e mostrar os
+    nomes das variáveis na árvore.
+ 5. Gravar as figuras do SHAP em outputs/figuras.
+ 6. Pesquisa de hiperparâmetros para o LightGBM ordinal.

@@ -1,29 +1,68 @@
-# DAA – Previsão do grupo etário (EHIS Portugal 2019)
+# DAA: previsão do grupo etário (Inquérito Nacional de Saúde 2019)
 
-Projeto de DAA: prever `AGE_RANGE` (16 classes, métrica Macro F1), detetar anomalias de perfil e caracterizar cada grupo etário.
+Projeto de Dados e Aprendizagem Automática, Universidade do Minho, 2026/2027. O objetivo é prever `AGE_RANGE` (16 classes, métrica Macro F1), detetar anomalias de perfil e caracterizar cada grupo etário.
 
 ## Estrutura
 
-| Ficheiro | Conteúdo |
+| Ficheiro ou pasta | Conteúdo |
 |---|---|
-| `utils.py` | Código partilhado: carregar dados, features, CV, métricas, guardar probabilidades |
-| `01_exploracao.ipynb` | Análise exploratória e informação mútua |
-| `02_preparacao.ipynb` | Constrói as features e grava-as em `outputs/processed/` (**correr primeiro**) |
-| `02b_feature_engineering.ipynb` | Faltas estruturais vs reais, features novas por grupo, ablação, preparação por modelo → versão `fe` |
-| `03_ensembles_arvores.ipynb` | LightGBM, RandomForest, ExtraTrees |
-| `04_redes_neuronais.ipynb` | MLP (scikit-learn) |
-| `05_clustering.ipynb` | PCA, K-Means, GMM, clusters como features |
-| `06_anomalias_caracterizacao.ipynb` | Idade estimada vs declarada; perfil de cada grupo etário |
-| `07_submissao.ipynb` | Ensemble das probabilidades guardadas e CSV para o Kaggle |
+| `utils.py` | Código partilhado: dados, features, folds, métricas e gravação de resultados |
+| `datasets/` | Dados de treino e de teste, exemplo de submissão e dicionário de dados |
+| `data_prep/01_exploracao_graficos.ipynb` | Análise exploratória e informação mútua |
+| `data_prep/02_preparacao_features.ipynb` | Constrói as features e grava-as em `outputs/processed/` |
+| `Ensembles/01_baselines_e_ablacao.ipynb` | Ablação das features, Random Forest, Extra Trees e LightGBM |
+| `Ensembles/02_especialistas_e_ordinal.ipynb` | Modelos por metades (<55 e 55+) e LightGBM ordinal |
+| `Ensembles/03_modelos_classicos.ipynb` | Árvore de decisão, regressão logística e SVM linear |
+| `NeuralNetworks/01_redes_neuronais.ipynb` | MLP (scikit-learn) e rede residual ordinal (PyTorch) |
+| `Clustering/01_clustering_e_perfis.ipynb` | PCA, K-Means e GMM, primeira versão |
+| `Clustering/02_anomalias_e_caracterizacao.ipynb` | Anomalias de perfil, SHAP e caracterização dos 16 grupos |
+| `Clustering/03 – Divisão em grupos.ipynb` | Clusters globais e por coorte, clusters como features |
+| `Submissao/05_submissao/01_ensemble_final_e_submissao.ipynb` | Ensemble final e ficheiro para o Kaggle |
+| `outputs/` | Matrizes, probabilidades, tabelas e figuras geradas |
+| `submissoes/` | Ficheiros a enviar para o Kaggle |
 | `notas.txt` | Registo de decisões e resultados |
 
-## Como correr
+## Instalação
 
 ```
 pip install -r requirements.txt
 ```
-Ordem: `02` → `02b` → `03`, `04`, `05` (qualquer ordem) → `06`, `07`. O `01` é independente. Os notebooks 03, 04 e 05 têm `VERSAO = "fe"` (dados do 02b) ou `"base"` (dados do 02); os resultados da versão `fe` gravam-se com o sufixo `_fe`, e o 07 junta tudo o que estiver em `outputs/probas/`. Correr sempre a partir desta pasta (onde existe `datasets/`).
 
-Cada modelo grava as suas probabilidades em `outputs/probas/` (`oof_<nome>.npy`, `te_<nome>.npy`). Um modelo novo só precisa de chamar `guardar_probas(nome, oof, te)` para aparecer no 07. Cada notebook tem uma flag `RAPIDO` para testar depressa.
+O XGBoost e o CatBoost são opcionais. Se estiverem instalados, os notebooks de `Ensembles/` treinam modelos adicionais e os resultados finais podem mudar.
 
-Tempos aproximados (2 CPUs): 01 ≈ 10 s · 02 ≈ 10 s · 02b ≈ 10-15 min (ablação) · 03 ≈ 6 min · 04 ≈ 4 min · 05 ≈ 2 min · 06, 07 ≈ segundos.
+## Ordem de execução
+
+1. `data_prep/02_preparacao_features.ipynb`
+2. `Ensembles/01_baselines_e_ablacao.ipynb`
+3. `Ensembles/02_especialistas_e_ordinal.ipynb`
+4. `NeuralNetworks/01_redes_neuronais.ipynb`
+5. `Clustering/02_anomalias_e_caracterizacao.ipynb`
+6. `Clustering/03 – Divisão em grupos.ipynb`
+7. `Submissao/05_submissao/01_ensemble_final_e_submissao.ipynb`
+
+Os notebooks `data_prep/01` e `Ensembles/03` são independentes. O `Clustering/01` grava em alguns dos ficheiros do `Clustering/03`, por isso não deve ser corrido depois dele.
+
+Para gerar só a submissão, basta o passo 7, desde que `outputs/probas/` esteja preenchida.
+
+## Versões dos dados
+
+| Versão | Conteúdo | Utilização |
+|---|---|---|
+| `base` | Variáveis originais convertidas | Referência para a ablação |
+| `fe` | `base` com as features criadas | Modelos de competição |
+| `perfil` | `fe` sem os principais filtros do questionário | Anomalias |
+
+Cada modelo grava as probabilidades em `outputs/probas/`, com os nomes `oof_<modelo>.npy` e `te_<modelo>.npy`. Um modelo novo só precisa de chamar `guardar_probas(nome, oof, te)` para ficar disponível no ensemble. Se um modelo for abandonado, os seus ficheiros devem ser apagados.
+
+## Resultados principais
+
+Validação cruzada com 5 folds, previsões fora do treino.
+
+| Modelo | Macro F1 | Exatidão | Exatidão ±1 classe |
+|---|---|---|---|
+| Ensemble final | 0.4983 | 0.5005 | 0.8824 |
+| LightGBM ordinal | 0.4956 | 0.5008 | 0.8853 |
+| LightGBM multiclasse | 0.4728 | 0.4814 | 0.8541 |
+| PyTorch residual ordinal | 0.4562 | 0.4551 | 0.8582 |
+| MLP | 0.4436 | 0.4528 | 0.8481 |
+| Modelo de perfil (anomalias) | 0.2675 | 0.2552 | 0.6322 |
