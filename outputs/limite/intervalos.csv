@@ -1,0 +1,4 @@
+comparacao,valor,ic_inf,ic_sup
+lgbm_ordinal_fe - lgbm_fe,0.0227,0.0138,0.0319
+ens_final - lgbm_ordinal_fe,0.0032,-0.0018,0.0083
+ens_final em 3655 pessoas,0.4988,0.4806,0.5197

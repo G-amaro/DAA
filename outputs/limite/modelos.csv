@@ -1,0 +1,13 @@
+modelo,macro_f1,exatidao,exatidao_1
+lgb_ord_s0,0.4956,0.5008,0.8853
+lgb_ord_s1,0.4939,0.4976,0.8837
+lgb_ord_s2,0.4886,0.4934,0.8862
+lgb_ord_s3,0.4872,0.4927,0.8844
+lgb_ord_s4,0.4918,0.4951,0.8831
+media_5_seeds,0.4951,0.5,0.8852
+xgb_ordinal,0.4867,0.4936,0.8797
+stacking_None,0.4871,0.4963,0.8826
+stacking_balanced,0.4868,0.4908,0.8775
+catboost_ord,0.4837,0.4942,0.881
+tabm,0.4833,0.5008,0.8798
+realmlp,0.469,0.4792,0.8633
