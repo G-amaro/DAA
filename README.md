@@ -7,7 +7,7 @@ Projeto de Dados e Aprendizagem Automática, Universidade do Minho, 2026/2027. O
 | Ficheiro ou pasta | Conteúdo |
 |---|---|
 | `utils.py` | Código partilhado: dados, features, folds, métricas e gravação de resultados |
-| `datasets/` | Dados de treino e de teste, exemplo de submissão e dicionário de dados |
+| `datasets/` | Dados de treino e de teste e exemplo de submissão |
 | `data_prep/01_exploracao_graficos.ipynb` | Análise exploratória e informação mútua |
 | `data_prep/02_preparacao_features.ipynb` | Constrói as features e grava-as em `outputs/processed/` |
 | `Ensembles/01_baselines_e_ablacao.ipynb` | Ablação das features, Random Forest, Extra Trees, LightGBM e XGBoost |
