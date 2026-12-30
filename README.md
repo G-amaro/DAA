@@ -1,73 +1,136 @@
-# DAA: previsão do grupo etário (Inquérito Nacional de Saúde 2019)
+# Previsão do grupo etário e deteção de anomalias de perfil
 
-Projeto de Dados e Aprendizagem Automática, Universidade do Minho, 2026/2027. O objetivo é prever `AGE_RANGE` (16 classes, métrica Macro F1), detetar anomalias de perfil e caracterizar cada grupo etário.
+Trabalho prático de grupo de Dados e Aprendizagem Automática, Universidade do Minho, 2026/2027.
 
-## Estrutura
+A partir das respostas de 10 962 residentes em Portugal ao Inquérito Nacional de Saúde de 2019, o projeto responde a três questões:
 
-| Ficheiro ou pasta | Conteúdo |
-|---|---|
-| `utils.py` | Código partilhado: dados, features, folds, métricas e gravação de resultados |
-| `datasets/` | Dados de treino e de teste e exemplo de submissão |
-| `data_prep/01_exploracao_graficos.ipynb` | Análise exploratória e informação mútua |
-| `data_prep/02_preparacao_features.ipynb` | Constrói as features e grava-as em `outputs/processed/` |
-| `Ensembles/01_baselines_e_ablacao.ipynb` | Ablação das features, Random Forest, Extra Trees, LightGBM e XGBoost |
-| `Ensembles/02_especialistas_e_ordinal.ipynb` | Modelos por metades (<55 e 55+), LightGBM ordinal e pesquisa aleatória de hiperparâmetros |
-| `Ensembles/03_modelos_classicos.ipynb` | Árvore de decisão, regressão logística e SVM linear |
-| `Ensembles/04_limite_e_intervalos.py` | Limite do desempenho e intervalos de confiança. Pede `catboost` e `pytabkit`, a instalar à parte |
-| `NeuralNetworks/01_redes_neuronais.ipynb` | MLP (scikit-learn) e rede residual ordinal (PyTorch) |
-| `Clustering/01_clustering_e_perfis.ipynb` | PCA, K-Means e GMM, primeira versão |
-| `Clustering/02_anomalias_e_caracterizacao.ipynb` | Anomalias de perfil, SHAP e caracterização dos 16 grupos |
-| `Clustering/03 – Divisão em grupos.ipynb` | Clusters globais e por coorte, clusters como features |
-| `Clustering/04_autoencoder_anomalias.ipynb` | Autoencoder e comparação dos três métodos de anomalias |
-| `Submissao/05_submissao/01_ensemble_final_e_submissao.ipynb` | Ensemble final e ficheiro para o Kaggle |
-| `outputs/` | Matrizes, probabilidades, tabelas e figuras geradas |
-| `submissoes/` | Ficheiros a enviar para o Kaggle |
-| `notas.txt` | Registo de decisões e resultados |
+1. prever o grupo etário de cada pessoa (`AGE_RANGE`, 16 classes, avaliado por Macro F1 no Kaggle);
+2. identificar pessoas cujo perfil de saúde não corresponde à idade declarada;
+3. caracterizar os 16 grupos etários ao nível socioeconómico e de saúde.
 
-## Instalação
+A análise completa está em [`Relatorio/Relatorio.pdf`](Relatorio/Relatorio.pdf).
 
-```
-pip install -r requirements.txt
-```
+![Fluxo do projeto](outputs/figuras_relatorio/fluxo.png)
 
-O CatBoost é opcional e não foi usado nos resultados abaixo. Se estiver instalado, os notebooks de `Ensembles/` treinam modelos adicionais e os resultados finais podem mudar.
+## Resultados
 
-## Ordem de execução
-
-1. `data_prep/02_preparacao_features.ipynb`
-2. `Ensembles/01_baselines_e_ablacao.ipynb`
-3. `Ensembles/02_especialistas_e_ordinal.ipynb`
-4. `NeuralNetworks/01_redes_neuronais.ipynb`
-5. `Clustering/02_anomalias_e_caracterizacao.ipynb`
-6. `Clustering/03 – Divisão em grupos.ipynb`
-7. `Clustering/04_autoencoder_anomalias.ipynb`
-8. `Submissao/05_submissao/01_ensemble_final_e_submissao.ipynb`
-9. `Ensembles/04_limite_e_intervalos.py`
-
-Os notebooks `data_prep/01` e `Ensembles/03` são independentes. O `Clustering/01` grava em alguns dos ficheiros do `Clustering/03`, por isso não deve ser corrido depois dele.
-
-Para gerar só a submissão, basta o passo 8, desde que `outputs/probas/` esteja preenchida.
-
-## Versões dos dados
-
-| Versão | Conteúdo | Utilização |
-|---|---|---|
-| `base` | Variáveis originais convertidas | Referência para a ablação |
-| `fe` | `base` com as features criadas | Modelos de competição |
-| `perfil` | `fe` sem os principais filtros do questionário | Anomalias |
-
-Cada modelo grava as probabilidades em `outputs/probas/`, com os nomes `oof_<modelo>.npy` e `te_<modelo>.npy`. Um modelo novo só precisa de chamar `guardar_probas(nome, oof, te)` para ficar disponível no ensemble. Se um modelo for abandonado, os seus ficheiros devem ser apagados.
-
-## Resultados principais
-
-Validação cruzada com 5 folds, previsões fora do treino.
+O ensemble final obteve um Macro F1 de **0.4988** em validação cruzada e de **0.49** no Kaggle.
 
 | Modelo | Macro F1 | Exatidão | Exatidão ±1 classe |
-|---|---|---|---|
+|---|---:|---:|---:|
 | Ensemble final | 0.4988 | 0.5044 | 0.8812 |
 | LightGBM ordinal | 0.4956 | 0.5008 | 0.8853 |
 | XGBoost por metades | 0.4745 | 0.4824 | 0.8548 |
 | LightGBM multiclasse | 0.4728 | 0.4814 | 0.8541 |
-| PyTorch residual ordinal | 0.4562 | 0.4551 | 0.8582 |
+| Rede residual ordinal (PyTorch) | 0.4562 | 0.4551 | 0.8582 |
 | MLP | 0.4436 | 0.4528 | 0.8481 |
-| Modelo de perfil (anomalias) | 0.2675 | 0.2552 | 0.6322 |
+
+Os valores referem-se a previsões fora do treino, com 5 folds estratificados. A tabela completa está no relatório.
+
+- **O questionário revela parte da idade.** Algumas perguntas só se fazem a partir dos 55 anos. Por isso existem dois modelos: o de competição usa toda a informação e o de perfil abdica dos principais filtros e das variáveis sociais mais diretas.
+- **A ordem das classes foi a escolha com maior efeito.** Passar o LightGBM de multiclasse para ordinal aumenta o Macro F1 em 0.023 (intervalo a 95% de 0.014 a 0.032). O ganho do ensemble sobre o ordinal é de 0.003 e o intervalo inclui o zero.
+- **Foram identificadas 820 anomalias de perfil**, 386 com perfil mais velho do que a idade e 434 com perfil mais novo. Destas, 36 são também assinaladas pelo IsolationForest e pelo autoencoder.
+
+O modelo de perfil tem um Macro F1 de 0.2675. Este valor não se compara com os da tabela, porque o modelo serve para estudar desvios e não para competir.
+
+## Instalação
+
+O projeto foi executado em Linux com Python 3.14.
+
+```bash
+git clone git@github.com:G-amaro/DAA.git
+cd DAA
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+O CatBoost não deve ser instalado neste ambiente. Se estiver presente, os notebooks de `Ensembles/` treinam modelos adicionais e os resultados podem mudar.
+
+## Reprodução
+
+### Só a submissão
+
+As probabilidades de cada modelo estão guardadas em `outputs/probas/`. Para gerar o ficheiro do Kaggle sem repetir os treinos, basta correr:
+
+```bash
+cd Submissao/05_submissao
+jupyter nbconvert --to notebook --execute --inplace 01_ensemble_final_e_submissao.ipynb
+```
+
+O resultado é gravado em `submissoes/submission_ens_dirichlet_nested.csv`.
+
+### Todo o projeto
+
+| Passo | Ficheiro | Produz |
+|---:|---|---|
+| 1 | `data_prep/02_preparacao_features.ipynb` | Versões dos dados em `outputs/processed/` |
+| 2 | `Ensembles/01_baselines_e_ablacao.ipynb` | Ablação das variáveis e modelos de árvores |
+| 3 | `Ensembles/02_especialistas_e_ordinal.ipynb` | Modelo ordinal, modelos por metades e pesquisa aleatória |
+| 4 | `NeuralNetworks/01_redes_neuronais.ipynb` | MLP e rede residual |
+| 5 | `Clustering/02_anomalias_e_caracterizacao.ipynb` | Anomalias, SHAP e caracterização dos grupos |
+| 6 | `Clustering/03 – Divisão em grupos.ipynb` | Clusters globais e por coorte |
+| 7 | `Clustering/04_autoencoder_anomalias.ipynb` | Autoencoder e comparação dos três métodos |
+| 8 | `Submissao/05_submissao/01_ensemble_final_e_submissao.ipynb` | Ensemble e ficheiro para o Kaggle |
+| 9 | `Ensembles/04_limite_e_intervalos.py` | Intervalos de confiança, curva de aprendizagem e modelos externos |
+| 10 | `Relatorio/figuras_relatorio.py` | As 21 figuras do relatório |
+
+Os passos 9 e 10 correm-se na raiz do projeto:
+
+```bash
+python Ensembles/04_limite_e_intervalos.py
+python Relatorio/figuras_relatorio.py
+```
+
+O passo 9 precisa também de `catboost` e `pytabkit`, a instalar num ambiente à parte. Não altera o ensemble nem a submissão.
+
+Os notebooks `data_prep/01_exploracao_graficos.ipynb` e `Ensembles/03_modelos_classicos.ipynb` são independentes desta ordem. O `Clustering/01_clustering_e_perfis.ipynb` é uma primeira versão e grava em alguns dos ficheiros do passo 6, pelo que não deve ser corrido depois dele.
+
+## Estrutura
+
+```
+.
+├── data_prep/          Exploração dos dados e criação de variáveis
+├── Ensembles/          Árvores, boosting, modelo ordinal e modelos clássicos
+├── NeuralNetworks/     MLP (scikit-learn) e rede residual (PyTorch)
+├── Clustering/         Anomalias, SHAP, clusters e autoencoder
+├── Submissao/          Ensemble final
+├── Relatorio/          Relatório e script das figuras
+├── datasets/           Dados de treino, de teste e exemplo de submissão
+├── outputs/            Dados processados, probabilidades, tabelas e figuras
+├── submissoes/         Ficheiro enviado para o Kaggle
+├── utils.py            Funções comuns a todos os notebooks
+├── notas.txt           Registo das decisões ao longo do projeto
+└── requirements.txt    Dependências
+```
+
+## Convenções
+
+**Versões dos dados.** Carregam-se com `carregar_processados(versao)`.
+
+| Versão | Conteúdo | Utilização |
+|---|---|---|
+| `base` | Variáveis originais convertidas | Referência da ablação |
+| `fe` | `base` com as variáveis criadas | Modelos de competição |
+| `perfil` | `fe` sem os principais filtros do questionário | Anomalias e SHAP |
+
+**Probabilidades.** Cada modelo grava `oof_<modelo>.npy` (treino) e `te_<modelo>.npy` (teste) através de `guardar_probas(nome, oof, te)`.
+
+**Validação.** Os modelos do ensemble usam a mesma divisão em 5 folds, definida pela função `folds` em `utils.py`. Os modelos clássicos usam uma divisão própria, com as mesmas pessoas.
+
+## Limitações
+
+- O modelo de perfil ainda contém 13 colunas que refletem perguntas filtradas ou a situação familiar.
+- As anomalias assinalam perfis a rever. Não são um diagnóstico.
+- As respostas são declaradas pelos próprios e dizem respeito a um só ano, pelo que não é possível separar o efeito da idade do efeito da geração.
+
+## Autores
+
+Grupo GRUPO_MCS_MEI_39
+
+| Nome | Número |
+|---|---|
+| Diogo Pais | PG64173 |
+| Gonçalo Amaro | PG63964 |
+| Hugo Araújo Cunha | PG63972 |
+| Tomás Barroso Ramalhete | PG65447 |
