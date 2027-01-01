@@ -28,7 +28,7 @@ O ensemble final obteve um Macro F1 de **0.4988** em validação cruzada e de **
 Os valores referem-se a previsões fora do treino, com 5 folds estratificados. A tabela completa está no relatório.
 
 - **O questionário revela parte da idade.** Algumas perguntas só se fazem a partir dos 55 anos. Por isso existem dois modelos: o de competição usa toda a informação e o de perfil abdica dos principais filtros e das variáveis sociais mais diretas.
-- **A ordem das classes foi a escolha com maior efeito.** Passar o LightGBM de multiclasse para ordinal aumenta o Macro F1 em 0.023 (intervalo a 95% de 0.014 a 0.032). O ganho do ensemble sobre o ordinal é de 0.003 e o intervalo inclui o zero.
+- **Respeitar a ordem das classes compensa.** Passar o LightGBM de multiclasse para ordinal aumenta o Macro F1 em 0.023 (intervalo a 95% de 0.014 a 0.032). Com hiperparâmetros iguais e 5 seeds, o ganho médio é de 0.025. O ganho do ensemble sobre o ordinal é de 0.003 e o intervalo inclui o zero.
 - **Foram identificadas 820 anomalias de perfil**, 386 com perfil mais velho do que a idade e 434 com perfil mais novo. Destas, 36 são também assinaladas pelo IsolationForest e pelo autoencoder.
 
 O modelo de perfil tem um Macro F1 de 0.2675. Este valor não se compara com os da tabela, porque o modelo serve para estudar desvios e não para competir.
@@ -73,12 +73,14 @@ O resultado é gravado em `submissoes/submission_ens_dirichlet_nested.csv`.
 | 7 | `Clustering/04_autoencoder_anomalias.ipynb` | Autoencoder e comparação dos três métodos |
 | 8 | `Submissao/05_submissao/01_ensemble_final_e_submissao.ipynb` | Ensemble e ficheiro para o Kaggle |
 | 9 | `Ensembles/04_limite_e_intervalos.py` | Intervalos de confiança, curva de aprendizagem e modelos externos |
-| 10 | `Relatorio/figuras_relatorio.py` | As 21 figuras do relatório |
+| 10 | `Ensembles/05_comparacao_ordinal.py` | Ordinal e multiclasse em igualdade de condições, intervalos da ablação |
+| 11 | `Relatorio/figuras_relatorio.py` | As 21 figuras do relatório |
 
-Os passos 9 e 10 correm-se na raiz do projeto:
+Os passos 9 a 11 correm-se na raiz do projeto:
 
 ```bash
 python Ensembles/04_limite_e_intervalos.py
+python Ensembles/05_comparacao_ordinal.py
 python Relatorio/figuras_relatorio.py
 ```
 

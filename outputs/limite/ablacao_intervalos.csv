@@ -1,0 +1,8 @@
+comparacao,valor,ic_inf,ic_sup
+sentinela - base,0.0032,-0.0034,0.0097
+ordinais - base,0.0058,-0.0021,0.014
+blocos - base,0.001,-0.0067,0.0087
+coorte - base,0.0081,0.0001,0.0161
+saude_sistemas - base,0.0126,0.0054,0.02
+tudo - base,0.0062,-0.0022,0.0145
+saude_sistemas - tudo,0.0064,-0.0019,0.0149
